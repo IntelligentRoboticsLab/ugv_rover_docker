@@ -25,3 +25,13 @@
       ansible.builtin.user:
         name: jetson
         password: "{{ 'uvarobolab' | password_hash('sha512') }}"
+    
+    - name: Stop and disable services that force AP mode or wizard behavior
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+        masked: true
+      loop:
+        - ugv_jupyter.service
+      ignore_errors: true  # In case some services don't exist

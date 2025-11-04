@@ -12,6 +12,7 @@ rover-07 ansible_host=10.0.80.7 ansible_user=jetson ansible_password=uvarobolab
 rover-08 ansible_host=10.0.80.8 ansible_user=jetson ansible_password=uvarobolab
 rover-09 ansible_host=10.0.80.9 ansible_user=jetson ansible_password=uvarobolab
 rover-10 ansible_host=10.0.80.10 ansible_user=jetson ansible_password=uvarobolab
+rover-12 ansible_host=10.0.80.12 ansible_user=jetson ansible_password=uvarobolab
 
 
 [rovers_vislab]
