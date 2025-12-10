@@ -185,4 +185,3 @@ RUN set -eux; \
 # 4) Runtime conveniences: source only in interactive shells
 RUN printf '\n# ROS env (interactive shells only)\ncase "$-" in *i*) . /opt/ros/humble/setup.bash 2>/dev/null || true; ;; esac\n' \
     >> /etc/bash.bashrc
-

@@ -1,0 +1,177 @@
+# =========================
+# Stage 1 — Builder
+# =========================
+FROM nvidia/cuda:11.8.0-cudnn8-devel-ubuntu22.04 AS builder
+
+LABEL com.nvidia.cudnn.version="8.9.6.50" \
+      maintainer="NVIDIA CORPORATION <cudatools@nvidia.com>" \
+      org.opencontainers.image.ref.name="ubuntu" \
+      org.opencontainers.image.version="22.04"
+
+# Pin some CUDA/NVIDIA env (kept for parity; mostly relevant in builder)
+ENV NV_LIBNPP_DEV_VERSION="11.8.0.86-1" \
+    NV_LIBNPP_DEV_PACKAGE="libnpp-dev-11-8=11.8.0.86-1" \
+    NV_LIBCUBLAS_DEV_PACKAGE_NAME="libcublas-dev-11-8" \
+    NV_LIBCUBLAS_DEV_VERSION="11.11.3.6-1" \
+    NV_LIBCUBLAS_DEV_PACKAGE="libcublas-dev-11-8=11.11.3.6-1" \
+    NV_CUDA_NSIGHT_COMPUTE_VERSION="11.8.0-1" \
+    NV_CUDA_NSIGHT_COMPUTE_DEV_PACKAGE="cuda-nsight-compute-11-8=11.8.0-1" \
+    NV_LIBNCCL_DEV_PACKAGE_NAME="libnccl-dev" \
+    NV_LIBNCCL_DEV_PACKAGE_VERSION="2.15.5-1" \
+    NV_LIBNCCL_DEV_PACKAGE="libnccl-dev=2.15.5-1+cuda11.8" \
+    LIBRARY_PATH="/usr/local/cuda/lib64/stubs" \
+    NV_CUDNN_VERSION="8.9.6.50" \
+    NV_CUDNN_PACKAGE_NAME="libcudnn8" \
+    NV_CUDNN_PACKAGE="libcudnn8=8.9.6.50-1+cuda11.8" \
+    NV_CUDNN_PACKAGE_DEV="libcudnn8-dev=8.9.6.50-1+cuda11.8"
+
+ARG DEBIAN_FRONTEND=noninteractive
+ENV TZ=Europe/Amsterdam LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
+
+# Base OS prep + locale + universe
+RUN set -eux; \
+    ln -fs /usr/share/zoneinfo/$TZ /etc/localtime; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends tzdata locales software-properties-common curl ca-certificates gnupg2 lsb-release; \
+    dpkg-reconfigure -f noninteractive tzdata; \
+    locale-gen en_US en_US.UTF-8; update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8; \
+    add-apt-repository -y universe; \
+    rm -rf /var/lib/apt/lists/*
+
+# ROS 2 apt source
+RUN set -eux; \
+    curl -fsSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
+      | gpg --batch --yes --dearmor -o /usr/share/keyrings/ros-archive-keyring.gpg; \
+    chmod a+r /usr/share/keyrings/ros-archive-keyring.gpg; \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] \
+    http://packages.ros.org/ros2/ubuntu $(lsb_release -cs) main" \
+    > /etc/apt/sources.list.d/ros2.list
+
+# Builder toolchain + ROS desktop + dev tools
+RUN set -eux; \
+    apt-get update; \
+    apt-get remove -y libopencv-dev || true; \
+    apt-get install -y --no-install-recommends \
+      build-essential cmake git \
+      python3-pip python3-rosdep python3-vcstool \
+      python3-colcon-common-extensions python3-colcon-clean \
+      ros-humble-desktop ros-dev-tools \
+      ros-humble-nav2-msgs ros-humble-map-msgs ros-humble-nav2-costmap-2d \
+      ros-humble-rosbridge-suite ros-humble-nav2-bringup \
+      ros-humble-usb-cam 'ros-humble-depthai-*' \
+      'ros-humble-joint-state-publisher-*' \
+      ros-humble-robot-localization ros-humble-imu-tools \
+      ros-humble-cartographer-ros \
+      ros-humble-apriltag ros-humble-apriltag-msgs ros-humble-apriltag-ros \
+      ros-humble-ros-gz; \
+    rm -rf /var/lib/apt/lists/*
+
+# Workspace layout
+ARG WS=/home/ws/ugv_ws
+WORKDIR /home/ws
+
+# Python project deps (builder)
+COPY requirements.txt /tmp/requirements.txt
+RUN env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy \
+    python3 -m pip install --no-cache-dir -i https://pypi.org/simple -r /tmp/requirements.txt
+
+# Copy your ROS 2 source workspace
+# Expect a directory "ugv_ws/" in build context containing "src/..."
+COPY ugv_ws/ "$WS"/
+
+# You can add --merge-install if you prefer a single install space
+RUN bash -lc "source /opt/ros/humble/setup.bash && cd $WS && colcon build --packages-select \
+    apriltag apriltag_msgs apriltag_ros cartographer costmap_converter_msgs costmap_converter \
+    emcl2 explore_lite openslam_gmapping slam_gmapping ldlidar rf2o_laser_odometry \
+    robot_pose_publisher teb_msgs teb_local_planner vizanti vizanti_cpp vizanti_demos \
+    vizanti_msgs vizanti_server ugv_base_node ugv_interface"
+
+RUN bash -lc "source /opt/ros/humble/setup.bash && cd $WS && colcon build --packages-select \
+    ugv_bringup ugv_chat_ai ugv_description ugv_gazebo ugv_nav ugv_slam ugv_tools ugv_vision \
+    ugv_web_app --symlink-install"
+
+# =========================
+# Stage 2 — Runtime (slim)
+# =========================
+FROM nvidia/cuda:11.8.0-cudnn8-runtime-ubuntu22.04 AS runtime
+
+LABEL com.nvidia.cudnn.version="8.9.6.50" \
+      org.opencontainers.image.ref.name="ubuntu" \
+      org.opencontainers.image.version="22.04"
+
+ARG DEBIAN_FRONTEND=noninteractive
+ENV TZ=Europe/Amsterdam LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
+
+# OS base + locale + tz
+RUN set -eux; \
+    ln -fs /usr/share/zoneinfo/$TZ /etc/localtime; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends tzdata locales software-properties-common \
+        curl ca-certificates gnupg2 lsb-release; \
+    dpkg-reconfigure -f noninteractive tzdata; \
+    locale-gen en_US en_US.UTF-8; update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8; \
+    add-apt-repository -y universe; \
+    rm -rf /var/lib/apt/lists/*
+
+# ROS 2 apt source (runtime)
+RUN set -eux; \
+    curl -fsSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
+      | gpg --batch --yes --dearmor -o /usr/share/keyrings/ros-archive-keyring.gpg; \
+    chmod a+r /usr/share/keyrings/ros-archive-keyring.gpg; \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] \
+    http://packages.ros.org/ros2/ubuntu $(lsb_release -cs) main" \
+    > /etc/apt/sources.list.d/ros2.list
+
+# Install only runtime deps (keep parity with your original desktop stack)
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+      ros-humble-desktop \
+      ros-humble-nav2-msgs ros-humble-map-msgs ros-humble-nav2-costmap-2d \
+      ros-humble-rosbridge-suite ros-humble-nav2-bringup \
+      ros-humble-usb-cam 'ros-humble-depthai-*' \
+      'ros-humble-joint-state-publisher-*' \
+      ros-humble-robot-localization ros-humble-imu-tools \
+      ros-humble-cartographer-ros \
+      ros-humble-apriltag ros-humble-apriltag-msgs ros-humble-apriltag-ros \
+      ros-humble-ros-gz \
+      python3-pip python3-argcomplete; \
+    rm -rf /var/lib/apt/lists/*
+
+# SSH + X11 (runtime only)
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends openssh-server xauth x11-apps; \
+    rm -rf /var/lib/apt/lists/*; \
+    mkdir -p /var/run/sshd; \
+    ssh-keygen -A; \
+    sed -i 's/#\?PermitRootLogin .*/PermitRootLogin yes/' /etc/ssh/sshd_config && \
+    sed -i 's/#\?PasswordAuthentication .*/PasswordAuthentication yes/' /etc/ssh/sshd_config && \
+    sed -i 's/#\?X11Forwarding .*/X11Forwarding yes/' /etc/ssh/sshd_config && \
+    sed -i 's/#\?X11UseLocalhost .*/X11UseLocalhost yes/' /etc/ssh/sshd_config && \
+    sed -i 's/#\?X11DisplayOffset .*/X11DisplayOffset 10/' /etc/ssh/sshd_config
+
+# Root password (override at build with --build-arg ROOT_PASSWORD=...)
+ARG ROOT_PASSWORD=uvarobolab
+RUN echo "root:${ROOT_PASSWORD}" | chpasswd
+
+WORKDIR /home/ws
+
+# Your Python requirements (runtime)
+COPY requirements.txt /tmp/requirements.txt
+RUN env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy \
+    python3 -m pip install --no-cache-dir -i https://pypi.org/simple -r /tmp/requirements.txt
+
+# Useful env for your app
+ENV UGV_MODEL=ugv_rover \
+    LDLIDAR_MODEL=ld19
+
+# Auto-source ROS + your workspace install in interactive shells only
+RUN printf '\n cd /home/ws \n# ROS env (interactive shells only)\ncase "$-" in *i*) . /opt/ros/humble/setup.bash 2>/dev/null || true; . /home/ws/ugv_ws/install/setup.bash 2>/dev/null || true; ;; esac\n' \
+    >> /etc/bash.bashrc
+
+# Expose SSH (your original used 23—kept as-is)
+EXPOSE 23
+
+# Default command: run sshd in foreground
+CMD ["/usr/sbin/sshd", "-D"]
