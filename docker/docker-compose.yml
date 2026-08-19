@@ -11,6 +11,7 @@ services:
       - NVIDIA_VISIBLE_DEVICES=all
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility
       - UGV_MODEL=ugv_rover
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?Set ROS_DOMAIN_ID in the docker compose up command}
     volumes:
       - /home/jetson/:/home/ws
       - /dev:/dev

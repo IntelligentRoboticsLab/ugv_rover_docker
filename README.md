@@ -1,34 +1,59 @@
-## Docker
----
+# UGV Rover maintenance
 
-### Install
+This repository contains the Docker and Ansible configuration used to maintain the course rovers.
+
+## Docker
+
+Run the Docker commands from the `docker` directory:
+
+```bash
+cd docker
 ```
+
+Build the ROS 2 image:
+
+```bash
 sudo docker build -t custom-container .
 ```
 
-### Run
-```
-docker compose up -d
+Start the container and supply the ROS 2 domain ID for the student group:
+
+```bash
+ROS_DOMAIN_ID=42 docker compose up -d
 ```
 
-### Use
-From anywhere (jetson/client/laptop/etc) on the network
+Replace `42` with the group's domain ID. Devices that need to communicate with each other must use the same ID. Use a different ID to separate groups on the same network.
+
+If Docker requires administrator privileges, use:
+
+```bash
+sudo ROS_DOMAIN_ID=42 docker compose up -d
 ```
-ssh -X -p 23 root@{ip}
+
+Connect to the rover from another computer on the network:
+
+```bash
+ssh -X -p 23 root@<rover-ip>
+```
+
+Stop the container:
+
+```bash
+docker compose down
 ```
 
 ## Ansible
----
-The inventory describes the robots as clients. 
 
-To initialize the WiFi of the robot run the init playbook:
+Run the Ansible commands from the repository root. The inventory describes the available rovers.
 
-```
-ansible-playbook -i inventory playbooks/init.yml --limit initial -e "ssid=ROBOLAB_VAR psk=DNT_forever_2526" -K
+Initialize a rover's Wi-Fi connection:
+
+```bash
+ansible-playbook -i inventory playbooks/init.yml --limit initial -e "ssid=<wifi-name> psk=<wifi-password>" -K
 ```
 
-To set the hostname to the hostname specified in the inventory run:
-```
+Set rover hostnames using the names in the inventory:
+
+```bash
 ansible-playbook -i inventory playbooks/set_hostname.yml --limit rovers -K
 ```
-

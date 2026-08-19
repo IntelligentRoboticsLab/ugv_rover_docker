@@ -1,0 +1,21 @@
+# IDEs
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# ROS 2 / colcon
+build/
+install/
+log/
+
+# Ansible
+*.retry
+
+# Operating systems
+.DS_Store
+Thumbs.db

@@ -134,13 +134,6 @@ RUN colcon build --packages-select ugv_bringup ugv_chat_ai ugv_description ugv_g
 RUN echo "source /opt/ros/humble/setup.bash" >> /etc/bash.bashrc
 RUN echo "source /home/ws/ugv_ws/install/setup.bash" >> /etc/bash.bashrc
 
-# --- Replace your bashrc line entirely ---
-# RUN echo "source /home/ws/ugv_ws/install_additional_ros_humble_packages.sh" >> /etc/bash.bashrc
-# ^^^ delete this
-
-# --- If you want to keep using that file, COPY it and RUN it once (without sudo) ---
-# But better: inline and consolidate below for clarity and caching.
-
 # 1) Base OS prep (locale, universe, curl, etc.)
 RUN set -eux; \
     apt-get update; \
@@ -185,4 +178,3 @@ RUN set -eux; \
 # 4) Runtime conveniences: source only in interactive shells
 RUN printf '\n# ROS env (interactive shells only)\ncase "$-" in *i*) . /opt/ros/humble/setup.bash 2>/dev/null || true; ;; esac\n' \
     >> /etc/bash.bashrc
-
