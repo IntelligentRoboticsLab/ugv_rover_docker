@@ -1,0 +1,45 @@
+---
+- name: Start the container and build the ROS workspace
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 1
+
+  pre_tasks:
+    - name: Validate the ROS domain ID
+      ansible.builtin.assert:
+        that:
+          - ros_domain_id is defined
+          - ros_domain_id | int >= 0
+          - ros_domain_id | int <= 232
+          - (ros_domain_id | string) == (ros_domain_id | int | string)
+        fail_msg: Set ros_domain_id to an integer from 0 through 232 in the inventory.
+
+  tasks:
+    - name: Validate the Compose configuration
+      ansible.builtin.command:
+        argv: [docker, compose, config, --quiet]
+        chdir: "{{ ugv_deploy_root }}"
+      changed_when: false
+
+    - name: Start the rover container
+      ansible.builtin.command:
+        argv: [docker, compose, up, -d, --force-recreate]
+        chdir: "{{ ugv_deploy_root }}"
+      register: compose_up
+      changed_when: true
+
+    - name: Build the mounted ROS workspace inside the container
+      ansible.builtin.command:
+        argv: [docker, compose, exec, -T, ugv, /usr/local/bin/build_workspace.sh]
+        chdir: "{{ ugv_deploy_root }}"
+      register: workspace_build
+      changed_when: true
+      async: 7200
+      poll: 15
+
+    - name: Run the full rover verification
+      ansible.builtin.command:
+        argv: [docker, compose, exec, -T, ugv, /usr/local/bin/verify_rover.sh]
+        chdir: "{{ ugv_deploy_root }}"
+      changed_when: false

@@ -1,0 +1,14 @@
+---
+ugv_ws_repo_url: https://github.com/IntelligentRoboticsLab/ugv_ws.git
+ugv_ws_revision: 2c3d7e7c14bd6365cde3de23302212af574ff3e3
+ugv_ws_tree: 83f90f682a73e8b2be208f54b20df07e3991f3c5
+
+ugv_workspace_path: /home/jetson/ugv_ws
+ugv_deploy_root: /home/jetson/ugv_rover_docker
+ugv_image_name: ugv-rover-ros:humble
+
+# The Ubuntu hostname matches the permanent Ansible inventory name.
+rover_hostname: "{{ inventory_hostname }}"
+
+# Confirm or override this after running preflight.yml on the actual Jetson.
+docker_base_image: nvidia/cuda:11.8.0-cudnn8-devel-ubuntu22.04

@@ -1,21 +1,24 @@
 services:
   ugv:
-    image: custom-container
+    image: ugv-rover-ros:humble
+    container_name: ugv_ros_humble
     runtime: nvidia
     network_mode: host
     privileged: true
-    working_dir: /home/ws
-    ports:
-      - "23:23"
+    working_dir: /home/ws/ugv_ws
     environment:
       - NVIDIA_VISIBLE_DEVICES=all
-      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - NVIDIA_DRIVER_CAPABILITIES=all
       - UGV_MODEL=ugv_rover
+      - LDLIDAR_MODEL=ld19
       - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:?Set ROS_DOMAIN_ID in the docker compose up command}
     volumes:
-      - /home/jetson/:/home/ws
+      - /home/jetson/ugv_ws:/home/ws/ugv_ws
       - /dev:/dev
-      - ./entrypoint.sh:/usr/local/bin/entrypoint.sh:ro
-    entrypoint: ["/usr/local/bin/entrypoint.sh"]
-    restart: always
-    command: ["/usr/sbin/sshd","-D","-e","-p","23"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/verify_rover.sh", "--healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s

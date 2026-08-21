@@ -1,18 +1,8 @@
-# playbooks/wifi.yml {NEED ARGUMENTS ssid and psk (password)}
 ---
-- name: Switch Wi-Fi
+- name: Configure initial rover Wi-Fi
   hosts: all
-  become: yes
+  become: true
   tasks:
-    
-    - name: Copy startfile over
-      ansible.builtin.copy:
-        src: ../custom_app.py
-        dest: /home/jetson/ugv_jetson/app.py
-        owner: jetson
-        group: jetson
-        mode: '0755'
-
     # Lower priority of all existing Wi-Fi connections to 50
     - name: Set all existing Wi-Fi connection priorities lower (50)
       ansible.builtin.shell: |
@@ -24,7 +14,6 @@
       args:
         executable: /bin/bash
       changed_when: false
-      become: true
 
     # Find an existing NM connection whose SSID == {{ ssid }}
     - name: Locate Wi-Fi connection profile by SSID
@@ -61,8 +50,7 @@
       register: nm_add
       changed_when: nm_add.rc == 0
 
-    # Make it correct + autoconnect, then bring it up
-    - name: Set PSK, autoconnect, priority and activate
+    - name: Set PSK, autoconnect and priority
       no_log: true
       ansible.builtin.shell: |
         set -euo pipefail
@@ -75,8 +63,16 @@
       args:
         executable: /bin/bash
     
-    - name: Uninstall AccessPopup new
-      become: true
+    - name: Schedule a reboot before changing the network
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - --quiet
+          - --on-active=60s
+          - /sbin/reboot
+      changed_when: true
+
+    - name: Uninstall AccessPopup without waiting for SSH
       ansible.builtin.shell: |
         script -qfec 'bash /home/jetson/ugv_jetson/AccessPopup/installconfig.sh' /dev/null <<'EOF'
         7
@@ -85,16 +81,9 @@
         EOF
       args:
         executable: /bin/bash
-      register: uninstall_run
-      async: 1
-      timeout: 300
-      changed_when: "'Uninstall complete' in uninstall_run.stdout or 'Uninstalling' in uninstall_run.stdout"
-    
-    - name: Reboot via systemd-run after 2s, then end
-      become: true
-      ansible.builtin.command: >
-        systemd-run --quiet --unit ansible-reboot --on-active=2s /sbin/reboot
-      async: 1
+      async: 300
       poll: 0
-      ignore_errors: true
       changed_when: true
+
+    - name: End because the rover is changing networks
+      ansible.builtin.meta: end_host

@@ -1,0 +1,72 @@
+---
+- name: Verify the restored rover
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 1
+
+  pre_tasks:
+    - name: Validate the ROS domain ID
+      ansible.builtin.assert:
+        that:
+          - ros_domain_id is defined
+          - ros_domain_id | int >= 0
+          - ros_domain_id | int <= 232
+        fail_msg: Set ros_domain_id to an integer from 0 through 232 in the inventory.
+
+  tasks:
+    - name: Read the rover Compose environment
+      ansible.builtin.slurp:
+        src: "{{ ugv_deploy_root }}/.env"
+      register: rover_compose_environment
+
+    - name: Require the inventory ROS domain ID in the rover environment
+      ansible.builtin.assert:
+        that:
+          - (rover_compose_environment.content | b64decode | trim) == ('ROS_DOMAIN_ID=' ~ ros_domain_id)
+        fail_msg: The rover .env does not match its ros_domain_id in the inventory.
+
+    - name: Read installed workspace commit
+      ansible.builtin.command:
+        argv: [git, -C, "{{ ugv_workspace_path }}", rev-parse, HEAD]
+      register: installed_commit
+      changed_when: false
+
+    - name: Require the canonical workspace revision
+      ansible.builtin.assert:
+        that: installed_commit.stdout | trim == ugv_ws_revision
+        fail_msg: The rover workspace does not match the pinned canonical revision.
+
+    - name: Read container status
+      ansible.builtin.command:
+        argv: [docker, inspect, --format, "{{ '{{' }}.State.Status{{ '}}' }} {{ '{{' }}.State.Health.Status{{ '}}' }}", ugv_ros_humble]
+      register: container_status
+      changed_when: false
+
+    - name: Run the full verification inside the container
+      ansible.builtin.command:
+        argv: [docker, compose, exec, -T, ugv, /usr/local/bin/verify_rover.sh]
+        chdir: "{{ ugv_deploy_root }}"
+      register: rover_verification
+      changed_when: false
+
+    - name: Read the ROS domain ID inside the container
+      ansible.builtin.command:
+        argv: [docker, compose, exec, -T, ugv, printenv, ROS_DOMAIN_ID]
+        chdir: "{{ ugv_deploy_root }}"
+      register: container_ros_domain_id
+      changed_when: false
+
+    - name: Require the correct ROS domain ID inside the container
+      ansible.builtin.assert:
+        that:
+          - (container_ros_domain_id.stdout | trim) == (ros_domain_id | string)
+        fail_msg: The running container does not use this rover's inventory ROS domain ID.
+
+    - name: Show verification result
+      ansible.builtin.debug:
+        msg:
+          revision: "{{ installed_commit.stdout }}"
+          container: "{{ container_status.stdout }}"
+          ros_domain_id: "{{ container_ros_domain_id.stdout }}"
+          checks: "{{ rover_verification.stdout_lines }}"

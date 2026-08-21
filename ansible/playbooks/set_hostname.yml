@@ -1,30 +1,25 @@
-# playbooks/set_hostname.yml
-- name: Set Hostname
+---
+- name: Set rover hostname
   hosts: all
-  become: yes
+  become: true
 
   tasks:
     - name: Set hostname
       ansible.builtin.hostname:
-        name: "{{ inventory_hostname }}"
+        name: "{{ rover_hostname }}"
 
     - name: Update /etc/hosts for local resolution
       ansible.builtin.lineinfile:
         path: /etc/hosts
         regexp: '^127\.0\.1\.1'
-        line: "127.0.1.1 {{ inventory_hostname }}"
+        line: "127.0.1.1 {{ rover_hostname }}"
     
-    - name: Update /etc/hosts for local resolution
-      ansible.builtin.lineinfile:
-        path: /etc/hosts
-        regexp: '^127\.0\.1\.1'
-        line: "127.0.1.1 {{ inventory_hostname }}"
-    
-    - name: Set password for jetson user
-      become: true
+    - name: Set an optional password for the jetson user
       ansible.builtin.user:
         name: jetson
-        password: "{{ 'uvarobolab' | password_hash('sha512') }}"
+        password: "{{ jetson_password_hash }}"
+      when: jetson_password_hash is defined
+      no_log: true
     
     - name: Stop and disable services that force AP mode or wizard behavior
       ansible.builtin.systemd:
@@ -34,4 +29,4 @@
         masked: true
       loop:
         - ugv_jupyter.service
-      ignore_errors: true  # In case some services don't exist
+      failed_when: false

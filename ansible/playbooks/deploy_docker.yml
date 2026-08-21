@@ -1,0 +1,73 @@
+---
+- name: Deploy and build the rover Docker image
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 1
+
+  pre_tasks:
+    - name: Validate the inventory ROS domain ID
+      ansible.builtin.assert:
+        that:
+          - ros_domain_id is defined
+          - ros_domain_id | int >= 0
+          - ros_domain_id | int <= 232
+          - (ros_domain_id | string) == (ros_domain_id | int | string)
+        fail_msg: Set ros_domain_id to an integer from 0 through 232 in the inventory.
+
+    - name: Require the container root password
+      ansible.builtin.assert:
+        that:
+          - docker_root_password is defined
+          - docker_root_password | length >= 8
+        fail_msg: Supply docker_root_password with at least eight characters.
+      no_log: true
+
+  tasks:
+    - name: Create the rover deployment directory
+      ansible.builtin.file:
+        path: "{{ ugv_deploy_root }}"
+        state: directory
+        owner: jetson
+        group: jetson
+        mode: "0755"
+
+    - name: Copy Docker configuration to the rover
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../docker/"
+        dest: "{{ ugv_deploy_root }}/"
+        owner: jetson
+        group: jetson
+        mode: preserve
+
+    - name: Write this rover's Compose environment
+      ansible.builtin.copy:
+        content: "ROS_DOMAIN_ID={{ ros_domain_id }}\n"
+        dest: "{{ ugv_deploy_root }}/.env"
+        owner: jetson
+        group: jetson
+        mode: "0644"
+
+    - name: Build the rover image
+      ansible.builtin.command:
+        argv:
+          - docker
+          - build
+          - --build-arg
+          - "ROOT_PASSWORD={{ docker_root_password }}"
+          - --build-arg
+          - "BASE_IMAGE={{ docker_base_image }}"
+          - --tag
+          - "{{ ugv_image_name }}"
+          - .
+        chdir: "{{ ugv_deploy_root }}"
+      register: docker_build
+      changed_when: true
+      no_log: true
+      async: 7200
+      poll: 15
+
+    - name: Verify the built image exists
+      ansible.builtin.command:
+        argv: [docker, image, inspect, "{{ ugv_image_name }}"]
+      changed_when: false

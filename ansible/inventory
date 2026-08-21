@@ -1,20 +1,30 @@
 [initial]
-init ansible_host=192.168.50.5 ansible_user=jetson ansible_password=jetson
+# Temporary identity for one directly connected, factory-reset rover.
+init ansible_host=192.168.50.5 ansible_user=jetson
 
 [rovers_robolab]
-rover-01 ansible_host=10.0.80.1 ansible_user=jetson ansible_password=uvarobolab
-rover-02 ansible_host=10.0.80.2 ansible_user=jetson ansible_password=uvarobolab
-rover-03 ansible_host=10.0.80.3 ansible_user=jetson ansible_password=uvarobolab
-rover-04 ansible_host=10.0.80.4 ansible_user=jetson ansible_password=uvarobolab
-rover-05 ansible_host=10.0.80.5 ansible_user=jetson ansible_password=uvarobolab
-rover-06 ansible_host=10.0.80.6 ansible_user=jetson ansible_password=uvarobolab
-rover-07 ansible_host=10.0.80.7 ansible_user=jetson ansible_password=uvarobolab
-rover-08 ansible_host=10.0.80.8 ansible_user=jetson ansible_password=uvarobolab
-rover-09 ansible_host=10.0.80.9 ansible_user=jetson ansible_password=uvarobolab
-rover-10 ansible_host=10.0.80.10 ansible_user=jetson ansible_password=uvarobolab
-rover-12 ansible_host=10.0.80.12 ansible_user=jetson ansible_password=uvarobolab
+rover-01 ansible_host=10.0.80.1 ansible_user=jetson ros_domain_id=1
+rover-02 ansible_host=10.0.80.2 ansible_user=jetson ros_domain_id=2
+rover-03 ansible_host=10.0.80.3 ansible_user=jetson ros_domain_id=3
+rover-04 ansible_host=10.0.80.4 ansible_user=jetson ros_domain_id=4
+rover-05 ansible_host=10.0.80.5 ansible_user=jetson ros_domain_id=5
+rover-06 ansible_host=10.0.80.6 ansible_user=jetson ros_domain_id=6
+rover-07 ansible_host=10.0.80.7 ansible_user=jetson ros_domain_id=7
+rover-08 ansible_host=10.0.80.8 ansible_user=jetson ros_domain_id=8
+rover-09 ansible_host=10.0.80.9 ansible_user=jetson ros_domain_id=9
+rover-10 ansible_host=10.0.80.10 ansible_user=jetson ros_domain_id=10
+rover-12 ansible_host=10.0.80.12 ansible_user=jetson ros_domain_id=12
+rover-14 ansible_host=10.0.80.14 ansible_user=jetson ros_domain_id=14
+rover-15 ansible_host=10.0.80.15 ansible_user=jetson ros_domain_id=15
+rover-16 ansible_host=10.0.80.16 ansible_user=jetson ros_domain_id=16
+rover-17 ansible_host=10.0.80.17 ansible_user=jetson ros_domain_id=17
+rover-18 ansible_host=10.0.80.18 ansible_user=jetson ros_domain_id=18
+rover-19 ansible_host=10.0.80.19 ansible_user=jetson ros_domain_id=19
+rover-20 ansible_host=10.0.80.20 ansible_user=jetson ros_domain_id=20
+rover-21 ansible_host=10.0.80.21 ansible_user=jetson ros_domain_id=21
+rover-22 ansible_host=10.0.80.22 ansible_user=jetson ros_domain_id=22
+rover-23 ansible_host=10.0.80.23 ansible_user=jetson ros_domain_id=23
 
 
 [rovers_vislab]
-rover-13 ansible_host=192.168.0.186 ansible_user=jetson ansible_password=jetson
-
+rover-13 ansible_host=192.168.0.186 ansible_user=jetson ros_domain_id=13

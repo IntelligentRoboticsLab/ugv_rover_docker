@@ -1,0 +1,25 @@
+---
+- name: Confirm a complete destructive rover restore
+  hosts: all
+  gather_facts: false
+  any_errors_fatal: true
+
+  tasks:
+    - name: Require explicit restore confirmation
+      ansible.builtin.assert:
+        that:
+          - confirm_restore | default('') == 'RESTORE'
+          - ros_domain_id is defined
+          - docker_root_password is defined
+        fail_msg: >-
+          Supply confirm_restore=RESTORE and docker_root_password, and set
+          ros_domain_id in the inventory to run the complete restore.
+      no_log: true
+
+- ansible.builtin.import_playbook: reset_rover.yml
+  vars:
+    confirm_reset: RESET
+
+- ansible.builtin.import_playbook: deploy_docker.yml
+
+- ansible.builtin.import_playbook: build_workspace.yml

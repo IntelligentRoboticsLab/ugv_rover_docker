@@ -1,0 +1,192 @@
+---
+- name: Audit or reset a rover home and ROS workspace
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 1
+
+  vars:
+    jetson_home: /home/jetson
+    reset_staging_root: "/var/tmp/ugv-reset-{{ inventory_hostname }}"
+    home_directory_allowlist:
+      - .ansible
+      - .cache
+      - .config
+      - .local
+      - .ssh
+      - Desktop
+      - Documents
+      - Downloads
+      - Music
+      - Pictures
+      - Public
+      - Templates
+      - Videos
+      - ugv_jetson
+      - ugv_ws
+      - ugv_rover_docker
+    extra_allowed_home_directories: []
+
+  pre_tasks:
+    - name: Validate the target rover hostname
+      ansible.builtin.assert:
+        that:
+          - rover_hostname is match('^rover-[0-9]{2}$')
+        fail_msg: The inventory must identify a two-digit rover number.
+
+    - name: Find top-level directories in the Jetson home
+      ansible.builtin.find:
+        paths: "{{ jetson_home }}"
+        file_type: directory
+        hidden: true
+        recurse: false
+      register: home_directories
+
+    - name: Record unexpected home directories
+      ansible.builtin.set_fact:
+        unexpected_home_directories: >-
+          {{ home_directories.files
+             | map(attribute='path')
+             | map('basename')
+             | difference(home_directory_allowlist + extra_allowed_home_directories)
+             | sort }}
+
+    - name: Show the reset audit
+      ansible.builtin.debug:
+        msg:
+          rover: "{{ inventory_hostname }}"
+          machine_name: "{{ rover_hostname }}"
+          workspace_to_replace: "{{ ugv_workspace_path }}"
+          source: "{{ ugv_ws_repo_url }}"
+          pinned_commit: "{{ ugv_ws_revision }}"
+          unexpected_directories_to_delete: "{{ unexpected_home_directories }}"
+          note: >-
+            This is an audit only. Run again with -e confirm_reset=RESET
+            to permanently delete these directories and replace ugv_ws.
+
+    - name: End after audit unless reset is explicitly confirmed
+      ansible.builtin.meta: end_host
+      when: confirm_reset | default('') != 'RESET'
+
+  tasks:
+    - name: Set the rover machine name
+      ansible.builtin.hostname:
+        name: "{{ rover_hostname }}"
+
+    - name: Update local hostname resolution
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '^127\.0\.1\.1'
+        line: "127.0.1.1 {{ rover_hostname }}"
+
+    - name: Ensure Git is installed
+      ansible.builtin.apt:
+        name: git
+        state: present
+        update_cache: true
+
+    - name: Remove staging data from an interrupted reset
+      ansible.builtin.file:
+        path: "{{ reset_staging_root }}"
+        state: absent
+
+    - name: Clone the pinned canonical workspace into staging
+      ansible.builtin.git:
+        repo: "{{ ugv_ws_repo_url }}"
+        dest: "{{ reset_staging_root }}/ugv_ws"
+        version: "{{ ugv_ws_revision }}"
+        force: true
+        recursive: true
+      register: workspace_clone
+
+    - name: Read the staged commit
+      ansible.builtin.command:
+        argv: [git, -C, "{{ reset_staging_root }}/ugv_ws", rev-parse, HEAD]
+      register: staged_commit
+      changed_when: false
+
+    - name: Read the staged tree
+      ansible.builtin.command:
+        argv: [git, -C, "{{ reset_staging_root }}/ugv_ws", rev-parse, "HEAD^{tree}"]
+      register: staged_tree
+      changed_when: false
+
+    - name: Check required workspace content
+      ansible.builtin.stat:
+        path: "{{ reset_staging_root }}/ugv_ws/{{ item }}"
+      loop:
+        - src
+        - build_first.sh
+      register: staged_workspace_content
+
+    - name: Refuse deletion unless the exact workspace was staged
+      ansible.builtin.assert:
+        that:
+          - staged_commit.stdout | trim == ugv_ws_revision
+          - staged_tree.stdout | trim == ugv_ws_tree
+          - staged_workspace_content.results[0].stat.isdir | default(false)
+          - staged_workspace_content.results[1].stat.isreg | default(false)
+        fail_msg: >-
+          The staged checkout did not match the pinned commit and tree.
+          Nothing in {{ jetson_home }} has been deleted.
+
+    - name: Check for a deployed Compose project
+      ansible.builtin.stat:
+        path: "{{ ugv_deploy_root }}/docker-compose.yml"
+      register: deployed_compose
+
+    - name: Stop the existing rover container before deleting its workspace
+      ansible.builtin.command:
+        argv: [docker, compose, down, --remove-orphans]
+        chdir: "{{ ugv_deploy_root }}"
+      environment:
+        ROS_DOMAIN_ID: "0"
+      when: deployed_compose.stat.exists
+      register: compose_down
+      changed_when: compose_down.rc == 0
+      failed_when: false
+
+    - name: Permanently delete unexpected home directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ home_directories.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+      when: >-
+        (item.path | basename) not in
+        (home_directory_allowlist + extra_allowed_home_directories)
+
+    - name: Permanently delete the previous workspace
+      ansible.builtin.file:
+        path: "{{ ugv_workspace_path }}"
+        state: absent
+
+    - name: Install the staged canonical workspace
+      ansible.builtin.command:
+        argv:
+          - mv
+          - --
+          - "{{ reset_staging_root }}/ugv_ws"
+          - "{{ ugv_workspace_path }}"
+      changed_when: true
+
+    - name: Set workspace ownership
+      ansible.builtin.file:
+        path: "{{ ugv_workspace_path }}"
+        state: directory
+        owner: jetson
+        group: jetson
+        recurse: true
+
+    - name: Remove the empty staging directory
+      ansible.builtin.file:
+        path: "{{ reset_staging_root }}"
+        state: absent
+
+    - name: Report reset completion
+      ansible.builtin.debug:
+        msg:
+          - "The old workspace and unexpected home directories were permanently deleted."
+          - "ugv_ws now matches {{ ugv_ws_revision }} from {{ ugv_ws_repo_url }}."
+          - "The workspace must be rebuilt before ROS packages are used."

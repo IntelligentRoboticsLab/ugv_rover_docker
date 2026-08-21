@@ -1,0 +1,82 @@
+---
+- name: Inspect a rover before deployment
+  hosts: all
+  become: true
+  gather_facts: false
+  serial: 1
+
+  tasks:
+    - name: Read CPU architecture
+      ansible.builtin.command: uname -m
+      register: cpu_architecture
+      changed_when: false
+
+    - name: Read Jetson L4T release
+      ansible.builtin.command: cat /etc/nv_tegra_release
+      register: l4t_release
+      changed_when: false
+      failed_when: false
+
+    - name: Read operating system release
+      ansible.builtin.command: cat /etc/os-release
+      register: os_release
+      changed_when: false
+
+    - name: Read Docker version
+      ansible.builtin.command: docker version --format "{{ '{{' }}.Server.Version{{ '}}' }}"
+      register: docker_version
+      changed_when: false
+      failed_when: false
+
+    - name: Read Docker Compose version
+      ansible.builtin.command: docker compose version --short
+      register: compose_version
+      changed_when: false
+      failed_when: false
+
+    - name: Read Docker runtimes
+      ansible.builtin.command: docker info --format "{{ '{{' }}json .Runtimes{{ '}}' }}"
+      register: docker_runtimes
+      changed_when: false
+      failed_when: false
+
+    - name: Read free space in the rover home
+      ansible.builtin.command: df -h /home/jetson
+      register: home_disk_space
+      changed_when: false
+
+    - name: Check expected rover devices
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /dev/ttyTHS0
+        - /dev/ttyTHS1
+        - /dev/video0
+      register: rover_devices
+
+    - name: Show the preflight report
+      ansible.builtin.debug:
+        msg:
+          architecture: "{{ cpu_architecture.stdout }}"
+          l4t: "{{ l4t_release.stdout | default('not detected', true) }}"
+          os: "{{ os_release.stdout_lines }}"
+          docker: "{{ docker_version.stdout | default('not available', true) }}"
+          compose: "{{ compose_version.stdout | default('not available', true) }}"
+          runtimes: "{{ docker_runtimes.stdout | default('not available', true) }}"
+          disk: "{{ home_disk_space.stdout_lines }}"
+          devices: "{{ dict(rover_devices.results | map(attribute='item') | zip(rover_devices.results | map(attribute='stat.exists'))) }}"
+          configured_base_image: "{{ docker_base_image }}"
+          next_step: >-
+            Confirm that configured_base_image is compatible with this JetPack/L4T
+            release before building the image.
+
+    - name: Require the minimum deployment tools
+      ansible.builtin.assert:
+        that:
+          - cpu_architecture.stdout | trim == 'aarch64'
+          - docker_version.rc == 0
+          - compose_version.rc == 0
+          - "'nvidia' in docker_runtimes.stdout"
+        fail_msg: >-
+          This rover is not ready: it must be aarch64 and have Docker,
+          Docker Compose, and the NVIDIA container runtime.

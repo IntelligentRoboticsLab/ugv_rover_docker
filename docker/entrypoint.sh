@@ -1,6 +1,9 @@
 #!/usr/bin/env sh
 set -eu
 
+mkdir -p /var/run/sshd
+ssh-keygen -A
+
 # List all vars you want to export into /etc/environment
 VARS="UGV_MODEL ROS_DOMAIN_ID LDLIDAR_MODEL"
 
@@ -18,5 +21,9 @@ for VAR in $VARS; do
   fi
 done
 
-# chain to the original NVIDIA entrypoint, preserving CMD/command
-exec /opt/nvidia/nvidia_entrypoint.sh "$@"
+# Chain to NVIDIA's entrypoint when the selected base image provides it.
+if [ -x /opt/nvidia/nvidia_entrypoint.sh ]; then
+  exec /opt/nvidia/nvidia_entrypoint.sh "$@"
+fi
+
+exec "$@"

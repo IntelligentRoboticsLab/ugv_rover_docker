@@ -16,6 +16,10 @@ log/
 # Ansible
 *.retry
 
+# Per-rover Docker Compose configuration
+.env
+.env.*
+
 # Operating systems
 .DS_Store
 Thumbs.db
