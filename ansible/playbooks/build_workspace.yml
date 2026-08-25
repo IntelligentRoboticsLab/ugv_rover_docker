@@ -22,12 +22,48 @@
         chdir: "{{ ugv_deploy_root }}"
       changed_when: false
 
-    - name: Start the rover container
-      ansible.builtin.command:
-        argv: [docker, compose, up, -d, --force-recreate]
-        chdir: "{{ ugv_deploy_root }}"
-      register: compose_up
-      changed_when: true
+    - name: Start the rover container and wait until it is healthy
+      block:
+        - name: Start the rover container
+          ansible.builtin.command:
+            argv: [docker, compose, up, -d, --force-recreate]
+            chdir: "{{ ugv_deploy_root }}"
+          register: compose_up
+          changed_when: true
+
+        - name: Wait for the rover container health check
+          ansible.builtin.command:
+            argv:
+              - docker
+              - container
+              - inspect
+              - "--format={{ '{{.State.Health.Status}}' }}"
+              - "{{ ugv_container_name }}"
+          register: container_health
+          changed_when: false
+          failed_when: false
+          until: container_health.rc == 0 and container_health.stdout == 'healthy'
+          retries: 24
+          delay: 5
+
+      rescue:
+        - name: Read startup logs from the failed rover container
+          ansible.builtin.command:
+            argv: [docker, compose, logs, --no-color, --tail, "100", ugv]
+            chdir: "{{ ugv_deploy_root }}"
+          register: failed_container_logs
+          changed_when: false
+          failed_when: false
+
+        - name: Show the rover container startup failure
+          ansible.builtin.debug:
+            var: failed_container_logs.stdout_lines
+
+        - name: Stop because the rover container did not become healthy
+          ansible.builtin.fail:
+            msg: >-
+              {{ ugv_container_name }} did not become healthy. The container
+              startup logs are shown above; the ROS workspace build was not run.
 
     - name: Build the mounted ROS workspace inside the container
       ansible.builtin.command:

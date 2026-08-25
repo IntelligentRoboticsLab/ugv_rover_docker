@@ -26,8 +26,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       openssh-server \
       procps \
       python3-pip \
-      python3-rosdep \
-      python3-vcstool \
       software-properties-common \
       tzdata \
       usbutils \
@@ -60,19 +58,18 @@ RUN apt-get update \
       ros-humble-apriltag-ros \
       ros-humble-cartographer-ros \
       ros-humble-desktop \
-      'ros-humble-depthai-*' \
-      ros-humble-gazebo-ros-pkgs \
+      ros-humble-depthai-ros \
       ros-humble-imu-tools \
-      'ros-humble-joint-state-publisher-*' \
+      ros-humble-joint-state-publisher \
+      ros-humble-joint-state-publisher-gui \
       ros-humble-libg2o \
       ros-humble-map-msgs \
       ros-humble-nav2-bringup \
       ros-humble-nav2-costmap-2d \
       ros-humble-nav2-msgs \
       ros-humble-robot-localization \
-      ros-humble-ros-gz \
       ros-humble-rosbridge-suite \
-      'ros-humble-rtabmap-*' \
+      ros-humble-rtabmap-ros \
       ros-humble-usb-cam \
     && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
@@ -86,16 +83,22 @@ RUN env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy \
 # shared by every image built from this Dockerfile.
 RUN test -n "${ROOT_PASSWORD}" \
     && mkdir -p /var/run/sshd \
-    && rm -f /etc/ssh/ssh_host_* \
-    && sed -i 's/#\?PermitRootLogin .*/PermitRootLogin yes/' /etc/ssh/sshd_config \
-    && sed -i 's/#\?PasswordAuthentication .*/PasswordAuthentication yes/' /etc/ssh/sshd_config \
-    && sed -i 's/#\?X11Forwarding .*/X11Forwarding yes/' /etc/ssh/sshd_config \
-    && sed -i 's/#\?X11UseLocalhost .*/X11UseLocalhost yes/' /etc/ssh/sshd_config \
-    && sed -i 's/#\?X11DisplayOffset .*/X11DisplayOffset 10/' /etc/ssh/sshd_config \
+    && mkdir -p /etc/ssh/sshd_config.d \
+    && printf '%s\n' \
+      'PermitRootLogin yes' \
+      'PasswordAuthentication yes' \
+      'X11Forwarding yes' \
+      'X11UseLocalhost yes' \
+      'X11DisplayOffset 10' \
+      > /etc/ssh/sshd_config.d/00-ugv-rover.conf \
     && echo "root:${ROOT_PASSWORD}" | chpasswd \
+    && python3 -c 'import crypt, spwd, sys; stored = spwd.getspnam("root").sp_pwdp; sys.exit(0 if crypt.crypt(sys.argv[1], stored) == stored else 1)' "${ROOT_PASSWORD}" \
+    && rm -f /etc/ssh/ssh_host_* \
     && (rosdep init || true)
 
-RUN mkdir -p /home/ws/ugv_ws \
+# The upstream driver selects /dev/ttyTHS1 only when it finds a filesystem path
+# containing "ugv_jetson". Provide a marker without mounting the whole host home.
+RUN mkdir -p /home/ws/ugv_ws /opt/ugv_jetson \
     && printf '%s\n' \
       '# ROS 2 environment' \
       'case "$-" in' \

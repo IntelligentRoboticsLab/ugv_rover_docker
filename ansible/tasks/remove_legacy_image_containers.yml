@@ -1,0 +1,21 @@
+---
+- name: Find containers using legacy image {{ legacy_image_name }}
+  ansible.builtin.command:
+    argv:
+      - docker
+      - container
+      - ls
+      - --all
+      - --quiet
+      - --filter
+      - "ancestor={{ legacy_image_name }}"
+  register: legacy_image_containers
+  changed_when: false
+
+- name: Permanently remove containers using legacy image {{ legacy_image_name }}
+  ansible.builtin.command:
+    argv: [docker, container, rm, --force, "{{ item }}"]
+  loop: "{{ legacy_image_containers.stdout_lines }}"
+  loop_control:
+    label: "{{ item }}"
+  changed_when: true

@@ -12,8 +12,17 @@
       - .ansible
       - .cache
       - .config
+      - .docker
+      - .gnupg
+      - .ipython
+      - .jupyter
       - .local
+      - .mozilla
+      - .npm
+      - .ros
       - .ssh
+      - .terminfo
+      - .thunderbird
       - Desktop
       - Documents
       - Downloads
@@ -22,6 +31,7 @@
       - Public
       - Templates
       - Videos
+      - opencv_cuda
       - ugv_jetson
       - ugv_ws
       - ugv_rover_docker
@@ -60,6 +70,8 @@
           source: "{{ ugv_ws_repo_url }}"
           pinned_commit: "{{ ugv_ws_revision }}"
           unexpected_directories_to_delete: "{{ unexpected_home_directories }}"
+          legacy_containers_to_remove: "{{ legacy_rover_container_names }}"
+          legacy_images_to_remove: "{{ legacy_rover_image_names }}"
           note: >-
             This is an audit only. Run again with -e confirm_reset=RESET
             to permanently delete these directories and replace ugv_ws.
@@ -145,6 +157,9 @@
       register: compose_down
       changed_when: compose_down.rc == 0
       failed_when: false
+
+    - name: Remove the previous Waveshare Docker environment
+      ansible.builtin.include_tasks: ../tasks/remove_legacy_docker.yml
 
     - name: Permanently delete unexpected home directories
       ansible.builtin.file:

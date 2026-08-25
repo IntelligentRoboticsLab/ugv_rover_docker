@@ -6,6 +6,14 @@ ugv_ws_tree: 83f90f682a73e8b2be208f54b20df07e3991f3c5
 ugv_workspace_path: /home/jetson/ugv_ws
 ugv_deploy_root: /home/jetson/ugv_rover_docker
 ugv_image_name: ugv-rover-ros:humble
+ugv_container_name: ugv_ros_humble
+
+# Waveshare's previous Compose setup occupies host port 23 and can retain an
+# old course workspace. These artifacts are removed during reset and deploy.
+legacy_rover_container_names:
+  - docker-ugv-1
+legacy_rover_image_names:
+  - custom-container
 
 # The Ubuntu hostname matches the permanent Ansible inventory name.
 rover_hostname: "{{ inventory_hostname }}"

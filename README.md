@@ -7,7 +7,7 @@ The clean workspace comes directly from
 [IntelligentRoboticsLab/ugv_ws](https://github.com/IntelligentRoboticsLab/ugv_ws).
 For reproducible restores it is pinned to
 [commit `2c3d7e7`](https://github.com/IntelligentRoboticsLab/ugv_ws/commit/2c3d7e7c14bd6365cde3de23302212af574ff3e3).
-There is no local `backup` directory.
+There is no local workspace backup.
 
 ## Before connecting the robots
 
@@ -98,7 +98,9 @@ unexpected top-level folder shown by the audit. It validates the pinned Git
 commit and tree before deletion, then installs that clean checkout. This is
 intended to prevent new groups from recovering earlier student solutions. A
 confirmed reset also reapplies the machine name from the inventory, so
-`rover-14` remains `rover-14`.
+`rover-14` remains `rover-14`. It also removes Waveshare's legacy
+`docker-ugv-1` container and `custom-container` image so they cannot occupy SSH
+port 23 or retain an older workspace.
 
 ## Deploy, build and verify
 
@@ -110,7 +112,8 @@ ansible-playbook -i ansible/inventory ansible/playbooks/deploy_docker.yml \
 ```
 
 This also creates `/home/jetson/ugv_rover_docker/.env` on the rover. Its
-`ROS_DOMAIN_ID` comes from that rover's entry in `ansible/inventory`.
+`ROS_DOMAIN_ID` comes from that rover's entry in `ansible/inventory`. Deployment
+also removes the known legacy Waveshare container and image as a safety check.
 
 Start the container and build `ugv_ws`:
 

@@ -1,0 +1,40 @@
+---
+- name: Inspect legacy rover containers
+  ansible.builtin.command:
+    argv: [docker, container, inspect, "{{ item }}"]
+  loop: "{{ legacy_rover_container_names }}"
+  register: legacy_container_inspections
+  changed_when: false
+  failed_when: legacy_container_inspections.rc not in [0, 1]
+
+- name: Permanently remove legacy rover containers
+  ansible.builtin.command:
+    argv: [docker, container, rm, --force, "{{ item.item }}"]
+  loop: "{{ legacy_container_inspections.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.rc == 0
+  changed_when: true
+
+- name: Remove containers that use a legacy rover image
+  ansible.builtin.include_tasks: remove_legacy_image_containers.yml
+  loop: "{{ legacy_rover_image_names }}"
+  loop_control:
+    loop_var: legacy_image_name
+
+- name: Inspect legacy rover images
+  ansible.builtin.command:
+    argv: [docker, image, inspect, "{{ item }}"]
+  loop: "{{ legacy_rover_image_names }}"
+  register: legacy_image_inspections
+  changed_when: false
+  failed_when: legacy_image_inspections.rc not in [0, 1]
+
+- name: Permanently remove legacy rover images
+  ansible.builtin.command:
+    argv: [docker, image, rm, --force, "{{ item.item }}"]
+  loop: "{{ legacy_image_inspections.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.rc == 0
+  changed_when: true

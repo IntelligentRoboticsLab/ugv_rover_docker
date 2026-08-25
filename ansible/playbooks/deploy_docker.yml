@@ -21,7 +21,7 @@
           - docker_root_password is defined
           - docker_root_password | length >= 8
         fail_msg: Supply docker_root_password with at least eight characters.
-      no_log: true
+      no_log: false
 
   tasks:
     - name: Create the rover deployment directory
@@ -48,6 +48,9 @@
         group: jetson
         mode: "0644"
 
+    - name: Remove the previous Waveshare Docker environment
+      ansible.builtin.include_tasks: ../tasks/remove_legacy_docker.yml
+
     - name: Build the rover image
       ansible.builtin.command:
         argv:
@@ -63,7 +66,7 @@
         chdir: "{{ ugv_deploy_root }}"
       register: docker_build
       changed_when: true
-      no_log: true
+      no_log: false
       async: 7200
       poll: 15
 
